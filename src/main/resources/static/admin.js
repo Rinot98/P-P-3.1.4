@@ -1,63 +1,20 @@
+import {
+    getData,
+    getCurrentRoles,
+    loadAuthUserHeader,
+    setupLogout,
+    setActiveRole
+} from "./core.js";
+
 const API = window.location.origin + "/api/admin";
-const tableBody = document.getElementById("usersTableBody");
+const tableBodyId = "usersTableBody";
+window.setActiveRole = setActiveRole;
 
-function getAllUsers() {
-    tableBody.innerHTML = "";
-
-    fetch(API + "/users")
-        .then(response => {
-            if (!response.ok) throw new Error("Failed to load users");
-            return response.json();
-        })
-        .then(data => {
-            data.forEach(user => {
-                let row = `
-                    <tr>
-                        <td>${user.id}</td>
-                        <td>${user.name}</td>
-                        <td>${user.surname}</td>
-                        <td>${user.age}</td>
-                        <td>${user.email}</td>
-                        <td>
-                            ${user.roles.map(role =>
-                    role.role === "ADMIN"
-                        ? `<span class="badge bg-danger me-1">ADMIN</span>`
-                        : `<span class="badge bg-success me-1">${role.role}</span>`
-                ).join("")}
-                        </td>
-                        <td>
-                            <button class="btn btn-warning btn-sm"
-                                data-bs-toggle="modal"
-                                data-bs-target="#userEditModal"
-                                data-user-id="${user.id}"
-                                data-user-firstname="${user.name}"
-                                data-user-lastname="${user.surname}"
-                                data-user-age="${user.age}"
-                                data-user-email="${user.email}"
-                                data-user-roles="${user.roles.map(r => r.role).join(',')}">
-                                <i class="bi bi-pencil"></i> Edit
-                            </button>
-                        </td>
-                        <td>
-                            <button class="btn btn-danger btn-sm"
-                                data-bs-toggle="modal"
-                                data-bs-target="#userDeleteModal"
-                                data-user-id="${user.id}"
-                                data-user-firstname="${user.name}"
-                                data-user-lastname="${user.surname}"
-                                data-user-age="${user.age}"
-                                data-user-email="${user.email}"
-                                data-user-roles="${user.roles.map(r => r.role).join(',')}">
-                                <i class="bi bi-trash"></i> Delete
-                            </button>
-                        </td>
-                    </tr>
-                `;
-                tableBody.insertAdjacentHTML("beforeend", row);
-            });
-            updateUsersBadge();
-        })
-        .catch(error => console.error("Error loading users:", error));
+function getCsrfToken() {
+    return document.cookie
+        .split("; ")
+        .find(row => row.startsWith("XSRF-TOKEN="))
+        ?.split("=")[1];
 }
 
 function updateUsersBadge() {
@@ -66,111 +23,10 @@ function updateUsersBadge() {
 
     if (!badge || !table) return;
 
-    badge.textContent = "Total users: " + String(table.rows.length);
+    badge.textContent = "Total users: " + table.rows.length;
 }
 
-async function getCurrentUserRoles() {
-    const container = document.getElementById("roleSwitcher");
-    if (!container) {
-        return;
-    }
-
-    const response = await fetch(API + "/users/me");
-    const user = await response.json();
-
-    const roles = user.roles.map(r => r.role);
-
-    let html = '';
-
-    const sortedRoles = roles.sort(role => role === "ADMIN" ? -1 : 1);
-
-    sortedRoles.forEach(role => {
-        let icon = "";
-        let link = "";
-
-        switch (role) {
-            case "ADMIN":
-                icon = '<i class="bi bi-shield-check me-2"></i>'
-                link = "/admin";
-                break;
-
-            case "USER":
-                icon = '<i class="bi bi-person me-2"></i>';
-                link = "/user"
-                break;
-
-            default:
-                icon = '<i class="bi bi-person me-2"></i>USER';
-                link = "/user"
-                break;
-        }
-
-        html += `
-            <button class="list-group-item list-group-item-action role-btn"
-                    data-role="${role}"
-                    onclick="setActiveRole('${role}', '${link}')">
-                ${icon}${role}
-            </button>
-        `;
-    });
-
-    container.innerHTML = html;
-    const activeRole = localStorage.getItem("activeRole");
-    const activeBtn = container.querySelector(`[data-role="${activeRole}"]`);
-    if (activeBtn) activeBtn.classList.add("active");
-}
-
-function setActiveRole(role, link) {
-    localStorage.setItem("activeRole", role);
-    window.location.href = link;
-}
-
-async function loadAuthUserHeader() {
-    const nameSpan = document.getElementById("authUserName");
-    const rolesSpan = document.getElementById("authUserRoles");
-
-    if (!nameSpan || !rolesSpan) return; // На этой странице нет контейнера
-
-    try {
-        const response = await fetch(API + "/users/me");
-        const user = await response.json();
-
-        // Имя или email
-        nameSpan.textContent = user.email;
-
-        // Роли через запятую
-        rolesSpan.textContent = user.roles
-            .map(r => r.role)
-            .join(", ");
-
-    } catch (e) {
-        console.error("Error loading auth header:", e);
-    }
-}
-
-function setupLogout() {
-    const logoutBtn = document.getElementById("logoutBtn");
-    if (!logoutBtn) return;
-
-    logoutBtn.addEventListener("click", async () => {
-
-        // удаляем выбранную роль (если используешь)
-        localStorage.removeItem("activeRole");
-
-        try {
-            await fetch("/logout", {
-                method: "POST",
-                credentials: "include" // обязательно передавать cookie JSESSIONID
-            });
-
-            // После успешного logout — переход на страницу логина
-            window.location.href = "/login";
-
-        } catch (e) {
-            console.error("Logout failed:", e);
-        }
-    });
-}
+window.updateUsersBadge = updateUsersBadge;
 
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -207,11 +63,11 @@ document.addEventListener("DOMContentLoaded", () => {
             rolesSelect.innerHTML = "";
 
             ["ADMIN", "USER"].forEach(role => {
-                const option = document.createElement("option");
-                option.value = role;
-                option.textContent = role;
-                if (roles.includes(role)) option.selected = true;
-                rolesSelect.appendChild(option);
+                const opt = document.createElement("option");
+                opt.value = role;
+                opt.textContent = role;
+                if (roles.includes(role)) opt.selected = true;
+                rolesSelect.appendChild(opt);
             });
 
         } else {
@@ -224,6 +80,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             const roleBox = document.getElementById("deleteUserRoles");
             roleBox.innerHTML = "";
+
             roles.forEach(r => {
                 const div = document.createElement("div");
                 div.textContent = r;
@@ -232,7 +89,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    // RESET ON CLOSE
+    // RESET FORMS AFTER MODAL CLOSE
     userEditModal.addEventListener('hidden.bs.modal', () => {
         document.getElementById('userEditForm').reset();
     });
@@ -241,7 +98,7 @@ document.addEventListener("DOMContentLoaded", () => {
         document.getElementById('userDeleteForm').reset();
     });
 
-    // === ADD USER SUBMIT ===
+    // === CREATE USER ===
     document.getElementById("userCreateForm").addEventListener("submit", async (e) => {
         e.preventDefault();
 
@@ -255,29 +112,28 @@ document.addEventListener("DOMContentLoaded", () => {
             email: document.getElementById("email").value,
             password: document.getElementById("password").value,
             roles: roles
-        }
+        };
 
-        const response = await fetch(`${API}/users`, {
+        const response = await fetch(API + "/users", {
             method: "POST",
-            headers: {"Content-Type": "application/json"},
+            credentials: "include",
+            headers: {
+                "Content-Type": "application/json",
+                "X-XSRF-TOKEN": getCsrfToken()
+            },
             body: JSON.stringify(user)
         });
 
         if (response.ok) {
-            // обновить таблицу
-            getAllUsers();
-
-            // сбросить форму
+            getData(API + "/users", tableBodyId, true);
             document.getElementById("userCreateForm").reset();
-
-            // переключить вкладку Users Table
             document.querySelector('#table-tab').click();
         } else {
             alert("Error: cannot create user");
         }
     });
 
-    // === EDIT USER SUBMIT ===
+    // === EDIT USER ===
     document.getElementById("userEditForm").addEventListener("submit", async (e) => {
         e.preventDefault();
 
@@ -299,32 +155,38 @@ document.addEventListener("DOMContentLoaded", () => {
 
         await fetch(`${API}/users/${id}`, {
             method: "PUT",
-            headers: {"Content-Type": "application/json"},
+            credentials: "include",
+            headers: {
+                "Content-Type": "application/json",
+                "X-XSRF-TOKEN": getCsrfToken()
+            },
             body: JSON.stringify(payload)
         });
 
-        getAllUsers();
+        getData(API + "/users", tableBodyId, true);
         bootstrap.Modal.getInstance(userEditModal).hide();
     });
 
-    // === DELETE USER SUBMIT ===
+    // === DELETE USER ===
     document.getElementById("userDeleteForm").addEventListener("submit", async (e) => {
         e.preventDefault();
 
         const id = document.getElementById("deleteFormUserId").value;
 
         await fetch(`${API}/users/${id}`, {
-            method: "DELETE"
+            method: "DELETE",
+            credentials: "include",
+            headers: {
+                "Content-Type": "application/json",
+                "X-XSRF-TOKEN": getCsrfToken()
+            }
         });
-
-        getAllUsers();
+        getData(API + "/users", tableBodyId, true);
         bootstrap.Modal.getInstance(userDeleteModal).hide();
     });
 
-    // LOAD USERS
-    getAllUsers();
-    // LOAD ROLES
-    getCurrentUserRoles();
-    loadAuthUserHeader();
+    getData(API + "/users", tableBodyId, true); // ← admin mode enabled
+    getCurrentRoles(API + "/users/me");
+    loadAuthUserHeader(API + "/users/me");
     setupLogout();
 });
